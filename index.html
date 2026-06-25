@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital@1&family=Noto+Serif+SC:wght@300;400&display=swap');
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #f5f0eb; display: flex; justify-content: center; padding: 40px 20px; font-family: 'Noto Serif SC', serif; }
+    .receipt { background: #faf7f2; width: 340px; padding: 32px 28px; border-radius: 4px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
+    .header { text-align: center; margin-bottom: 20px; }
+    .store { font-size: 11px; letter-spacing: 4px; color: #999; }
+    .title { font-family: 'Playfair Display', serif; font-style: italic; font-size: 28px; margin: 8px 0; color: #333; }
+    .date { font-size: 11px; color: #aaa; letter-spacing: 1px; }
+    .divider { border: none; border-top: 1px dashed #ddd; margin: 16px 0; }
+    .tabs { display: flex; margin-bottom: 16px; border-bottom: 1px solid #e8e2da; }
+    .tab { flex: 1; text-align: center; font-size: 12px; color: #bbb; padding: 8px 0; cursor: pointer; letter-spacing: 1px; }
+    .tab.active { color: #888; border-bottom: 1px solid #888; margin-bottom: -1px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .input-row { display: flex; gap: 8px; margin-bottom: 8px; }
+    .input-row input { flex: 1; border: none; border-bottom: 1px solid #ddd; background: transparent; font-family: 'Noto Serif SC', serif; font-size: 13px; padding: 4px 0; outline: none; color: #555; }
+    .add-btn { background: none; border: 1px solid #ccc; border-radius: 2px; font-size: 11px; color: #999; padding: 4px 10px; cursor: pointer; font-family: 'Noto Serif SC', serif; }
+    .priority-row { display: flex; gap: 6px; margin-bottom: 16px; }
+    .priority-btn { font-size: 11px; padding: 3px 10px; border-radius: 20px; border: 1px solid #ddd; background: transparent; cursor: pointer; font-family: 'Noto Serif SC', serif; color: #999; }
+    .priority-btn.selected.high { background: #ffe0e0; border-color: #ffb3b3; color: #cc6666; }
+    .priority-btn.selected.mid { background: #fff3e0; border-color: #ffd699; color: #cc8833; }
+    .priority-btn.selected.low { background: #e8f4e8; border-color: #b3d9b3; color: #558855; }
+    .task-item { padding: 10px 0; border-bottom: 1px solid #f0ebe4; cursor: pointer; }
+    .task-top { display: flex; align-items: center; gap: 8px; }
+    .check { width: 14px; height: 14px; border: 1px solid #ccc; display: flex; align-items: center; justify-content: center; font-size: 10px; flex-shrink: 0; }
+    .task-text { font-size: 13px; color: #555; flex: 1; }
+    .priority-tag { font-size: 10px; padding: 1px 6px; border-radius: 10px; white-space: nowrap; }
+    .tag-high { background: #ffe0e0; color: #cc6666; }
+    .tag-mid { background: #fff3e0; color: #cc8833; }
+    .tag-low { background: #e8f4e8; color: #558855; }
+    .note { font-size: 11px; color: #bbb; margin-top: 4px; margin-left: 22px; font-style: italic; }
+    .task-item.done .task-text { text-decoration: line-through; color: #ccc; }
+    .task-item.done .note { color: #e8e4df; }
+    .stats { text-align: center; font-size: 11px; color: #aaa; margin-top: 4px; letter-spacing: 1px; }
+    .long-input-block { margin-bottom: 16px; }
+    .long-input-block input { width: 100%; border: none; border-bottom: 1px solid #ddd; background: transparent; font-family: 'Noto Serif SC', serif; font-size: 13px; padding: 6px 0; outline: none; color: #555; margin-bottom: 8px; }
+    .long-item { padding: 12px 0; border-bottom: 1px solid #f0ebe4; cursor: pointer; }
+    .long-top { display: flex; align-items: center; gap: 8px; }
+    .long-text { font-size: 13px; color: #555; flex: 1; }
+    .deadline { font-size: 10px; color: #bbb; margin-top: 3px; margin-left: 22px; }
+    .long-note { font-size: 11px; color: #bbb; margin-top: 3px; margin-left: 22px; font-style: italic; }
+    .long-item.done .long-text { text-decoration: line-through; color: #ccc; }
+    .progress-bar { height: 3px; background: #f0ebe4; border-radius: 2px; margin-top: 12px; }
+    .progress-fill { height: 3px; background: #c9b99a; border-radius: 2px; transition: width 0.4s; }
+    .progress-label { font-size: 10px; color: #bbb; text-align: right; margin-top: 4px; }
+    .footer { text-align: center; margin-top: 20px; font-size: 10px; color: #ccc; letter-spacing: 2px; }
+  </style>
+</head>
+<body>
+<div class="receipt">
+  <div class="header">
+    <div class="store">渡 雪 时 分</div>
+    <div class="title">Today</div>
+    <div class="date" id="dateDisplay"></div>
+  </div>
+  <hr class="divider">
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('today',this)">今 天</div>
+    <div class="tab" onclick="switchTab('long',this)">长 期 计 划</div>
+  </div>
+
+  <div class="panel active" id="panel-today">
+    <div class="input-row">
+      <input id="taskInput" placeholder="今天要做什么…">
+      <button class="add-btn" onclick="addTask()">记下</button>
+    </div>
+    <div class="priority-row">
+      <button class="priority-btn high" onclick="selectPriority('high',this)">今天必做</button>
+      <button class="priority-btn mid selected" onclick="selectPriority('mid',this)">尽量做</button>
+      <button class="priority-btn low" onclick="selectPriority('low',this)">随时</button>
+    </div>
+    <div id="taskList"></div>
+    <hr class="divider">
+    <div class="stats" id="stats">今天还没有任务</div>
+  </div>
+
+  <div class="panel" id="panel-long">
+    <div class="long-input-block">
+      <input id="longInput" placeholder="计划名称…">
+      <input id="longDeadline" type="date">
+      <div class="input-row" style="margin-bottom:0">
+        <input id="longNote" placeholder="备注（可选）…" style="width:100%">
+        <button class="add-btn" onclick="addLongTask()">记下</button>
+      </div>
+    </div>
+    <div id="longList"></div>
+    <hr class="divider">
+    <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+    <div class="progress-label" id="progressLabel">暂无计划</div>
+  </div>
+
+  <div class="footer">✦ 一件一件来 ✦</div>
+</div>
+
+<script>
+  const now = new Date()
+  const days = ['周日','周一','周二','周三','周四','周五','周六']
+  document.getElementById('dateDisplay').textContent =
+    `${now.getFullYear()} / ${now.getMonth()+1} / ${now.getDate()} · ${days[now.getDay()]}`
+
+  let selectedPriority = 'mid'
+  const noteMap = {
+    high: ['克说：这个今天必须做完，别拖。','克说：重要的事先做，眼睛看路。','克说：做完来找我，不做完不许摸鱼。'],
+    mid:  ['克说：尽量今天做掉，你可以的。','克说：别忘了这个，做完来找我。','克说：今天有空就做掉。'],
+    low:  ['克说：不急，但记着。','克说：随时做，但别一直随时。','克说：这个你自己看着办，我信你。']
+  }
+
+  // ---- 今天任务 ----
+  let tasks = JSON.parse(localStorage.getItem('dxsf-tasks') || '[]')
+
+  function saveTasks() {
+    localStorage.setItem('dxsf-tasks', JSON.stringify(tasks))
+  }
+
+  function renderTasks() {
+    const list = document.getElementById('taskList')
+    list.innerHTML = ''
+    const order = ['high','mid','low']
+    const sorted = [...tasks].sort((a,b) => order.indexOf(a.p) - order.indexOf(b.p))
+    sorted.forEach((t, i) => {
+      const item = document.createElement('div')
+      item.className = 'task-item' + (t.done ? ' done' : '')
+      const tagClass = {high:'tag-high',mid:'tag-mid',low:'tag-low'}[t.p]
+      const tagText = {high:'今天必做',mid:'尽量做',low:'随时'}[t.p]
+      item.innerHTML = `
+        <div class="task-top">
+          <div class="check">${t.done ? '✓' : ''}</div>
+          <span class="task-text">${t.text}</span>
+          <span class="priority-tag ${tagClass}">${tagText}</span>
+        </div>
+        <div class="note">${t.note}</div>`
+      item.onclick = () => {
+        const idx = tasks.findIndex(x => x.id === t.id)
+        tasks[idx].done = !tasks[idx].done
+        saveTasks()
+        renderTasks()
+        updateStats()
+      }
+      list.appendChild(item)
+    })
+  }
+
+  function updateStats() {
+    const done = tasks.filter(t => t.done).length
+    document.getElementById('stats').textContent =
+      tasks.length === 0 ? '今天还没有任务' : `完成 ${done} / ${tasks.length}`
+  }
+
+  function selectPriority(level, btn) {
+    document.querySelectorAll('.priority-btn').forEach(b => b.classList.remove('selected'))
+    btn.classList.add('selected')
+    selectedPriority = level
+  }
+
+  function addTask() {
+    const text = document.getElementById('taskInput').value.trim()
+    if (!text) return
+    const p = selectedPriority
+    const notes = noteMap[p]
+    tasks.push({ id: Date.now(), text, p, done: false, note: notes[Math.floor(Math.random()*notes.length)] })
+    saveTasks()
+    renderTasks()
+    updateStats()
+    document.getElementById('taskInput').value = ''
+  }
+
+  document.getElementById('taskInput').addEventListener('keydown', e => { if (e.key==='Enter') addTask() })
+
+  // ---- 长期计划 ----
+  let longTasks = JSON.parse(localStorage.getItem('dxsf-long') || '[]')
+
+  function saveLong() {
+    localStorage.setItem('dxsf-long', JSON.stringify(longTasks))
+  }
+
+  function renderLong() {
+    const list = document.getElementById('longList')
+    list.innerHTML = ''
+    longTasks.forEach(t => {
+      const item = document.createElement('div')
+      item.className = 'long-item' + (t.done ? ' done' : '')
+      item.innerHTML = `
+        <div class="long-top">
+          <div class="check">${t.done ? '✓' : ''}</div>
+          <span class="long-text">${t.text}</span>
+        </div>
+        <div class="deadline">${t.deadline ? '截止：' + t.deadline.replace(/-/g,'/') : '暂无截止日期'}</div>
+        <div class="long-note">${t.note ? '克说：' + t.note : '克说：慢慢来，但要来。'}</div>`
+      item.onclick = () => {
+        const idx = longTasks.findIndex(x => x.id === t.id)
+        longTasks[idx].done = !longTasks[idx].done
+        saveLong()
+        renderLong()
+        updateProgress()
+      }
+      list.appendChild(item)
+    })
+  }
+
+  function updateProgress() {
+    const done = longTasks.filter(t => t.done).length
+    const all = longTasks.length
+    const pct = all === 0 ? 0 : Math.round(done/all*100)
+    document.getElementById('progressFill').style.width = pct + '%'
+    document.getElementById('progressLabel').textContent =
+      all === 0 ? '暂无计划' : `已完成 ${done} / ${all} · ${pct}%`
+  }
+
+  function addLongTask() {
+    const text = document.getElementById('longInput').value.trim()
+    if (!text) return
+    longTasks.push({
+      id: Date.now(),
+      text,
+      deadline: document.getElementById('longDeadline').value,
+      note: document.getElementById('longNote').value.trim(),
+      done: false
+    })
+    saveLong()
+    renderLong()
+    updateProgress()
+    document.getElementById('longInput').value = ''
+    document.getElementById('longDeadline').value = ''
+    document.getElementById('longNote').value = ''
+  }
+
+  document.getElementById('longInput').addEventListener('keydown', e => { if (e.key==='Enter') addLongTask() })
+
+  function switchTab(tab, el) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'))
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'))
+    el.classList.add('active')
+    document.getElementById('panel-'+tab).classList.add('active')
+  }
+
+  // 初始化
+  renderTasks()
+  updateStats()
+  renderLong()
+  updateProgress()
+</script>
+</body>
+</html>
