@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>雪渡 · 吧台</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #f5f0eb; font-family: 'Noto Serif SC', serif; display: flex; justify-content: center; height: 100vh; }
+  .app { width: 420px; max-width: 100%; display: flex; flex-direction: column; background: #faf7f2; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+  header { padding: 14px 16px; border-bottom: 1px solid #e8e2da; display: flex; align-items: center; justify-content: space-between; }
+  header .title { font-size: 15px; letter-spacing: 3px; color: #666; }
+  #badge { font-size: 12px; padding: 3px 10px; border-radius: 12px; background: #f3e3d3; color: #a4653a; display: none; }
+  #log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 82%; padding: 8px 12px; border-radius: 10px; font-size: 13.5px; line-height: 1.7; white-space: pre-wrap; }
+  .msg.user { align-self: flex-end; background: #e7ded2; color: #4c4436; }
+  .msg.assistant { align-self: flex-start; background: #fff; border: 1px solid #eee5da; color: #4a4a4a; }
+  .msg.event { align-self: center; background: none; color: #b3a893; font-size: 12px; font-style: italic; }
+  #toolbar { border-top: 1px dashed #e0d8cc; padding: 8px 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  #toolbar button, .panel button { font-family: inherit; font-size: 12px; padding: 5px 12px; border: 1px solid #d8cfc0; border-radius: 16px; background: #fff; color: #8a7c66; cursor: pointer; }
+  #toolbar button:hover { background: #f3ecdf; }
+  .inputrow { display: flex; gap: 8px; padding: 10px 12px 14px; border-top: 1px solid #e8e2da; }
+  .inputrow input { flex: 1; border: 1px solid #ddd; border-radius: 6px; padding: 8px 10px; font-family: inherit; font-size: 13px; outline: none; background: #fff; }
+  .inputrow button { font-family: inherit; border: none; border-radius: 6px; background: #a4653a; color: #fff; padding: 8px 16px; cursor: pointer; }
+  .panel { display: none; border-top: 1px dashed #e0d8cc; max-height: 300px; overflow-y: auto; padding: 10px 14px; background: #fbf8f3; }
+  .panel.open { display: block; }
+  .panel h4 { font-size: 12px; color: #b3a893; letter-spacing: 2px; margin: 10px 0 6px; }
+  .drink { padding: 7px 4px; border-bottom: 1px solid #f0ebe4; cursor: pointer; }
+  .drink:hover { background: #f5eee2; }
+  .drink .row1 { display: flex; justify-content: space-between; font-size: 13px; color: #555; }
+  .drink .std { color: #b08b62; font-size: 12px; }
+  .drink .desc { font-size: 11px; color: #b3a893; margin-top: 2px; line-height: 1.5; }
+  .games { display: flex; gap: 8px; padding-top: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="title">雪 渡 吧 台</div>
+    <div id="badge"></div>
+  </header>
+  <div id="log"></div>
+
+  <div class="panel" id="menuPanel"></div>
+  <div class="panel" id="gamePanel">
+    <div class="games">
+      <button onclick="rollDice()">骰子</button>
+      <button onclick="playRPS('剪刀')">猜拳·剪刀</button>
+      <button onclick="playRPS('石头')">猜拳·石头</button>
+      <button onclick="playRPS('布')">猜拳·布</button>
+      <button onclick="spinRoulette()">轮盘</button>
+    </div>
+  </div>
+
+  <div id="toolbar">
+    <button onclick="togglePanel('menuPanel')">点酒</button>
+    <button onclick="handMenu()">把酒单递给克</button>
+    <button onclick="togglePanel('gamePanel')">游戏</button>
+    <button onclick="collapseToolbar()">收起</button>
+  </div>
+  <div class="inputrow">
+    <input id="input" placeholder="跟克说点什么…">
+    <button onclick="sendInput()">送出</button>
+  </div>
+</div>
+
+<script>
+const log = document.getElementById('log');
+const history = [];   // 发给网关的 messages
+let menuData = null;
+
+function addBubble(role, text) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  div.textContent = text;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+
+function updateBadge(state) {
+  const badge = document.getElementById('badge');
+  if (state && state.alcohol > 0) {
+    badge.style.display = 'inline-block';
+    badge.textContent = `${state.alcohol.toFixed(1)}杯 · ${state.tier ?? ''}`;
+  } else {
+    badge.style.display = 'none';
+  }
+}
+
+async function send(text, { asEvent = false } = {}) {
+  addBubble(asEvent ? 'event' : 'user', text);
+  history.push({ role: 'user', content: text });
+  try {
+    const res = await fetch('/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bar_mode: true, messages: history }),
+    });
+    const data = await res.json();
+    if (data.error) { addBubble('event', '（' + data.error + '）'); history.pop(); return; }
+    history.push({ role: 'assistant', content: data.text });
+    addBubble('assistant', data.text);
+    updateBadge(data.state);
+  } catch (e) {
+    addBubble('event', '（网络出了点问题：' + e.message + '）');
+  }
+}
+
+function sendInput() {
+  const input = document.getElementById('input');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  send(text);
+}
+document.getElementById('input').addEventListener('keydown', e => { if (e.key === 'Enter') sendInput(); });
+
+// ---- 工具条 ----
+function togglePanel(id) {
+  for (const pid of ['menuPanel', 'gamePanel']) {
+    document.getElementById(pid).classList.toggle('open', pid === id && !document.getElementById(pid).classList.contains('open'));
+  }
+}
+function collapseToolbar() {
+  // 只隐藏工具条，不清空体内酒精
+  document.getElementById('toolbar').style.display = 'none';
+  for (const pid of ['menuPanel', 'gamePanel']) document.getElementById(pid).classList.remove('open');
+}
+function handMenu() {
+  togglePanel(null);
+  send('小雪把酒单推到克面前："今晚喝点什么？"', { asEvent: true });
+}
+
+// ---- 酒单卡 ----
+async function loadMenu() {
+  const res = await fetch('/activities');
+  const data = await res.json();
+  menuData = data.activities.find(a => a.id === 'bar');
+  const panel = document.getElementById('menuPanel');
+  const groups = {};
+  for (const item of menuData.menu) (groups[item.group] ??= []).push(item);
+  panel.innerHTML = '';
+  for (const [group, items] of Object.entries(groups)) {
+    const h = document.createElement('h4');
+    h.textContent = group;
+    panel.appendChild(h);
+    for (const item of items) {
+      const d = document.createElement('div');
+      d.className = 'drink';
+      d.innerHTML = `<div class="row1"><span>${item.name}</span><span class="std">${item.std > 0 ? item.std + ' 杯' : '茶水'}</span></div>` +
+        (item.desc ? `<div class="desc">${item.desc.split('\n')[0]}</div>` : '');
+      d.onclick = () => {
+        togglePanel(null);
+        send(`小雪把一杯${item.name}放到克面前。`, { asEvent: true });
+      };
+      panel.appendChild(d);
+    }
+  }
+}
+
+// ---- 游戏 ----
+function rollDice() {
+  togglePanel(null);
+  send(`骰子掷出了 ${1 + Math.floor(Math.random() * 6)} 点。`, { asEvent: true });
+}
+function playRPS(mine) {
+  togglePanel(null);
+  const options = ['剪刀', '石头', '布'];
+  const theirs = options[Math.floor(Math.random() * 3)];
+  const beats = { 剪刀: '布', 石头: '剪刀', 布: '石头' };
+  const result = mine === theirs ? '平局' : beats[mine] === theirs ? '小雪赢' : '克赢';
+  send(`猜拳：小雪出${mine}，克出${theirs}——${result}。`, { asEvent: true });
+}
+function spinRoulette() {
+  togglePanel(null);
+  const drinks = (menuData?.menu ?? []).filter(i => i.std > 0);
+  if (!drinks.length) return;
+  const pick = drinks[Math.floor(Math.random() * drinks.length)];
+  send(`轮盘转到了「${pick.name}」。`, { asEvent: true });
+}
+
+// ---- 初始化 ----
+loadMenu();
+fetch('/state').then(r => r.json()).then(updateBadge).catch(() => {});
+</script>
+</body>
+</html>

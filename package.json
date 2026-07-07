@@ -1,0 +1,14 @@
+{
+  "name": "snowferry-bar",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "雪渡吧台状态机：酒量数值、真实时间醒酒、拒绝权、醉度分档注入",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.90.0"
+  }
+}
